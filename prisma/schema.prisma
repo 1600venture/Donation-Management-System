@@ -1,0 +1,225 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  userType  String   @default("DONOR")
+  firstName String
+  lastName  String
+  phone     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  donorProfile       DonorProfile?
+  orders             Order[]
+  campaignDonations  CampaignDonation[]
+
+  @@map("users")
+}
+
+model DonorProfile {
+  id                  String    @id @default(cuid())
+  userId              String    @unique
+  companyName         String?
+  streetAddress       String?
+  city                String?
+  state               String?
+  zipCode             String?
+  country             String?
+  totalZakatAmount    Float     @default(0)
+  totalSadaqahAmount  Float     @default(0)
+  totalGeneralAmount  Float     @default(0)
+  lastDonationDate    DateTime?
+  notes               String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("donor_profiles")
+}
+
+model DonationItemType {
+  id          Int     @id @default(autoincrement())
+  name        String  @unique
+  description String?
+  isActive    Boolean @default(true)
+
+  // Relations
+  donationItems     DonationItem[]
+  orderItems        OrderItem[]
+  campaignDonations CampaignDonation[]
+
+  @@map("donation_item_types")
+}
+
+model DonationItem {
+  id               String    @id @default(cuid())
+  title            String
+  picturePath      String?
+  shortDescription String?
+  description      String?
+  donationTypeId   Int
+  suggestedAmount  Float?
+  isActive         Boolean   @default(true)
+  deletedAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  // Relations
+  donationType DonationItemType @relation(fields: [donationTypeId], references: [id])
+  orderItems   OrderItem[]
+
+  @@map("donation_items")
+}
+
+model Campaign {
+  id            String    @id @default(cuid())
+  title         String
+  picturePath   String?
+  campaignGoal  Float
+  currentAmount Float     @default(0)
+  description   String?
+  isCompleted   Boolean   @default(false)
+  totalDonors   Int       @default(0)
+  startDate     DateTime?
+  endDate       DateTime?
+  isActive      Boolean   @default(true)
+  deletedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  orderItems        OrderItem[]
+  campaignDonations CampaignDonation[]
+
+  @@map("campaigns")
+}
+
+model Order {
+  id                    String      @id @default(cuid())
+  orderNumber           String      @unique
+  donorId               String
+  totalAmount           Float
+  status                String      @default("PENDING")
+  paymentMethod         String?
+  stripePaymentIntentId String?
+  billingFirstName      String
+  billingLastName       String
+  billingEmail          String
+  billingAddress        String?
+  billingCity           String?
+  billingState          String?
+  billingZip            String?
+  billingCountry        String?
+  donationNotes         String?
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+
+  // Relations
+  donor      User        @relation(fields: [donorId], references: [id])
+  orderItems OrderItem[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id                  String               @id @default(cuid())
+  orderId             String
+  itemType            String
+  itemId              String?
+  donationTypeId      Int
+  amount              Float
+  quantity            Int                  @default(1)
+  isRecurring         Boolean              @default(false)
+  recurringFrequency  String?
+  stripeSubscriptionId String?
+  nextPaymentDate     DateTime?
+  isActive            Boolean              @default(true)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  // Relations
+  order              Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  donationType       DonationItemType   @relation(fields: [donationTypeId], references: [id])
+  donationItem       DonationItem?      @relation(fields: [itemId], references: [id])
+  campaign           Campaign?          @relation(fields: [itemId], references: [id])
+  recurringPayments  RecurringPayment[]
+
+  @@map("order_items")
+}
+
+model CampaignDonation {
+  id             String   @id @default(cuid())
+  campaignId     String
+  orderItemId    String
+  donorId        String
+  amount         Float
+  donationTypeId Int
+  isRecurring    Boolean  @default(false)
+  isAnonymous    Boolean  @default(false)
+  displayName    String?
+  createdAt      DateTime @default(now())
+
+  // Relations
+  campaign     Campaign         @relation(fields: [campaignId], references: [id])
+  donor        User             @relation(fields: [donorId], references: [id])
+  donationType DonationItemType @relation(fields: [donationTypeId], references: [id])
+
+  @@map("campaign_donations")
+}
+
+model RecurringPayment {
+  id                    String               @id @default(cuid())
+  orderItemId           String
+  stripePaymentIntentId String?
+  amount                Float
+  status                String
+  paymentDate           DateTime
+  nextPaymentDate       DateTime?
+  failureReason         String?
+  createdAt             DateTime             @default(now())
+
+  // Relations
+  orderItem OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@map("recurring_payments")
+}
+
+model AdminUser {
+  id        String    @id @default(cuid())
+  email     String    @unique
+  password  String
+  firstName String
+  lastName  String
+  role      String    @default("ADMIN")
+  isActive  Boolean   @default(true)
+  lastLogin DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@map("admin_users")
+}
+
+// Note: Using strings instead of enums for SQLite compatibility
+// Valid values:
+// UserType: "ADMIN", "DONOR"
+// OrderStatus: "PENDING", "COMPLETED", "FAILED", "CANCELLED"
+// OrderItemType: "DONATION_ITEM", "CAMPAIGN", "SINGLE_DONATION"
+// RecurringFrequency: "WEEKLY", "MONTHLY", "YEARLY"
+// RecurringPaymentStatus: "SUCCESSFUL", "FAILED", "PENDING"
+// AdminRole: "SUPER_ADMIN", "ADMIN"
